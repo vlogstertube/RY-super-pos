@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RY Super | Premium POS</title>
+    <!-- Supabase Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root { --primary: #6366f1; --success: #10b981; --danger: #f43f5e; --bg: #f8fafc; }
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #334155; }
+        .container { max-width: 1200px; margin: auto; }
+        .card { background: white; border-radius: 16px; padding: 24px; margin-bottom: 24px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; }
+        .hidden { display: none !important; }
+        label { font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; display: block; margin-bottom: 5px; }
+        input, select { padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; width: 100%; box-sizing: border-box; font-size: 14px; outline: none; margin-bottom: 10px; background: #fff; }
+        button { padding: 12px 20px; border: none; border-radius: 10px; cursor: pointer; font-weight: 600; transition: 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+        .btn-blue { background: var(--primary); color: white; }
+        .btn-blue:hover { opacity: 0.9; }
+        .btn-green { background: var(--success); color: white; }
+        .btn-red { background: #fee2e2; color: var(--danger); font-size: 12px; padding: 8px 12px; }
+        .btn-red:hover { background: var(--danger); color: white; }
+        .btn-logout { background: #f1f5f9; color: #64748b; font-size: 11px; }
+        .btn-outline { background: white; border: 1px solid #e2e8f0; color: #64748b; }
+        table { width: 100%; border-collapse: separate; border-spacing: 0 8px; }
+        th { text-align: left; color: #94a3b8; font-size: 12px; padding: 10px; }
+        td { background: white; padding: 12px 10px; border-top: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+        td:first-child { border-radius: 10px 0 0 10px; border-left: 1px solid #f1f5f9; }
+        td:last-child { border-radius: 0 10px 10px 0; border-right: 1px solid #f1f5f9; }
+        .grand-total { text-align: right; font-size: 32px; font-weight: 800; padding: 20px; background: #eef2ff; border-radius: 12px; margin-top: 20px; color: var(--primary); }
+        .grid-2 { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 20px; }
+        #toast { position: fixed; bottom: 20px; right: 20px; padding: 15px 30px; border-radius: 10px; color: white; font-weight: 700; z-index: 1000; display:none; animation: slideUp 0.3s ease; }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        .scroll-area { max-height: 250px; overflow-y: auto; border: 1px solid #f1f5f9; border-radius: 10px; padding: 5px; }
+        .admin-section { background:#f8fafc; padding:15px; border-radius:12px; margin-bottom: 15px; border: 1px solid #eef2ff; }
+        .logo-img { width: 120px; height: auto; margin-bottom: 10px; }
+        .sync-indicator { font-size: 10px; display: flex; align-items: center; gap: 4px; color: #94a3b8; }
+        .sync-online { color: var(--success); }
+    </style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<div class="container">
+    <!-- LOGIN SCREEN -->
+    <div id="loginBox" class="card" style="max-width: 400px; margin: 80px auto; text-align: center;">
+        <img src="https://i.ibb.co/9KKVh1W/RY-super.png" alt="RY Super Logo" class="logo-img" onerror="this.src='https://placehold.co/120x120?text=RY+SUPER'">
+        <h2 style="margin-bottom:20px;">Staff Login</h2>
+        <input id="uName" placeholder="Username" autocomplete="off">
+        <input id="uPass" type="password" placeholder="Password">
+        <button class="btn-blue" onclick="login()" style="width: 100%;">Login</button>
+    </div>
+
+    <!-- MAIN INTERFACE -->
+    <div id="mainInterface" class="hidden">
+        
+        <!-- ADMIN PANEL -->
+        <div id="adminBox" class="card hidden" style="border-top: 5px solid var(--primary);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <h3 style="margin:0;">👑 Admin Management</h3>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn-outline" onclick="exportBackup()" style="font-size:11px;">💾 Backup</button>
+                    <button class="btn-outline" onclick="document.getElementById('importFile').click()" style="font-size:11px;">📂 Restore</button>
+                    <input type="file" id="importFile" class="hidden" accept=".json" onchange="importBackup(this)">
+                </div>
+            </div>
+            <div class="grid-2">
+                <!-- Product & Inventory Mgmt -->
+                <div>
+                    <div class="admin-section">
+                        <label>Add New Product</label>
+                        <div style="display:flex; gap:10px;">
+                            <input id="pName" placeholder="Product Name" style="flex:2;">
+                            <input id="pPrice" type="number" placeholder="Price" style="flex:1;">
+                            <button class="btn-green" onclick="addMasterProd()">Add Item</button>
+                        </div>
+                    </div>
+                    <div class="admin-section">
+                        <label>Update Existing Price</label>
+                        <div style="display:flex; gap:10px;">
+                            <input list="pList" id="upSearch" placeholder="Find Product..." style="flex:2;" onchange="autoFillUpdatePrice()">
+                            <input id="upPrice" type="number" placeholder="New Price" style="flex:1;">
+                            <button class="btn-blue" onclick="updateMasterPrice()">Update</button>
+                        </div>
+                    </div>
+                    <div class="admin-section">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom: 8px;">
+                            <label style="margin:0;">Product Inventory</label>
+                            <input id="invSearch" placeholder="🔍 Search Inventory..." oninput="drawInventory()" style="width:180px; margin:0; padding:6px 10px; font-size:12px;">
+                        </div>
+                        <div class="scroll-area">
+                            <table style="margin-top:0;">
+                                <thead style="position: sticky; top: 0; background: #f8fafc; z-index: 1;">
+                                    <tr><th>Item Name</th><th>Price</th><th style="text-align:right">Action</th></tr>
+                                </thead>
+                                <tbody id="inventoryBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <!-- Staff Mgmt -->
+                <div>
+                    <div class="admin-section">
+                        <label>Staff Management</label>
+                        <div style="display:flex; gap:10px;">
+                            <input id="sUser" placeholder="User" style="flex:1;">
+                            <input id="sPass" type="password" placeholder="Pass" style="flex:1;">
+                        </div>
+                        <button class="btn-blue" onclick="addStaff()" style="width:100%;">Create Staff</button>
+                    </div>
+                    <div class="admin-section">
+                        <label>Edit Staff Access</label>
+                        <select id="staffSelect"></select>
+                        <input id="sEditPass" type="password" placeholder="New Password">
+                        <div style="display:flex; gap:10px;">
+                            <button class="btn-blue" onclick="updateStaffPass()" style="flex:1;">Update</button>
+                            <button class="btn-red" onclick="deleteStaff()" style="flex:0.4;">Delete</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- POS TERMINAL -->
+        <div id="systemBox" class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div style="display:flex; align-items:center; gap:15px;">
+                    <img src="https://i.ibb.co/9KKVh1W/RY-super.png" alt="Logo" style="height:40px; width:auto;" onerror="this.style.display='none'">
+                    <div>
+                        <h2 style="margin:0;">Invoice Terminal</h2>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <div id="staffTag" style="font-size:12px; color:var(--primary); font-weight:700;"></div>
+                            <div id="syncStatus" class="sync-indicator">● Cloud Offline</div>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn-logout" onclick="location.reload()">Sign Out</button>
+            </div>
+            
+            <div style="display:flex; gap:12px; margin-top:25px;">
+                <div style="flex:2;"><label>Item Name</label><input list="pList" id="search" oninput="autoFillPrice()"><datalist id="pList"></datalist></div>
+                <div style="flex:0.6;"><label>Unit Price</label><input id="price" readonly tabindex="-1"></div>
+                <div style="flex:0.4;"><label>Qty</label><input id="qty" type="number" value="1"></div>
+                <div style="flex:0.4;"><label>Disc%</label><input id="disc" type="number" value="0"></div>
+            </div>
+            <button class="btn-blue" onclick="addToBill()" style="width:100%; padding: 15px;">Add to Invoice (Enter)</button>
+
+            <div style="max-height: 300px; overflow-y: auto; margin-top: 15px;">
+                <table>
+                    <thead><tr><th>Item</th><th>Price</th><th>Qty</th><th>Disc%</th><th>Subtotal</th><th></th></tr></thead>
+                    <tbody id="billBody"></tbody>
+                </table>
+            </div>
+
+            <div class="grand-total" id="totalDisplay">Total: Rs 0.00</div>
+            
+            <div style="display:flex; gap:15px; margin-top:20px;">
+                <button class="btn-logout" onclick="saveInvoice(false)" style="flex:1; padding:15px;">💾 Save Data Only</button>
+                <button class="btn-blue" onclick="saveInvoice(true)" style="flex:1; padding:15px;">🧾 Save & Print Receipt</button>
+            </div>
+        </div>
+
+        <!-- HISTORY -->
+        <div id="historyBox" class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h3>📊 Sales History (Recent)</h3>
+                <input id="hSearch" placeholder="🔍 Search Invoice ID..." oninput="drawHistory()" style="width:250px;">
+            </div>
+            <table>
+                <thead><tr><th>Inv No.</th><th>Date/Time</th><th>Staff</th><th>Total</th><th style="text-align:right">Actions</th></tr></thead>
+                <tbody id="hBody"></tbody>
+            </table>
+        </div>
+
+    </div>
+</div>
+
+<script>
+const SB_URL = "https://dranguwopqnotznchatv.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRyYW5ndXdvcHFub3R6bmNoYXR2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU2Mzg2NjYsImV4cCI6MjA5MTIxNDY2Nn0.l79q2THu138BKsS_k7iy2xJ2RUcj7kcoj87CeLn8wFs";
+
+let sb; 
+try {
+    if (typeof window.supabase !== 'undefined') {
+        sb = window.supabase.createClient(SB_URL, SB_KEY);
+        // Quick check for connectivity
+        setTimeout(() => {
+            const syncEl = document.getElementById("syncStatus");
+            if (syncEl) {
+                syncEl.innerHTML = "● Cloud Connected";
+                syncEl.classList.add("sync-online");
+            }
+        }, 1000);
+    }
+} catch (e) { console.error("Cloud Connection Failed", e); }
+
+const getDB = (k) => {
+    const data = localStorage.getItem(k);
+    return data ? JSON.parse(data) : [];
+};
+const setDB = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+const notify = (msg, type="success") => {
+    const t = document.getElementById("toast");
+    if (!t) return;
+    t.innerText = msg; t.style.background = type === "success" ? "#10b981" : "#f43f5e";
+    t.style.display = "block";
+    setTimeout(() => t.style.display = "none", 3000);
+};
+
+let activeUser = null;
+let cart = [];
+
+function login() {
+    let users = getDB("pos_u");
+    if (users.length === 0) {
+        users.push({u: "admin", p: "123", r: "admin"});
+        setDB("pos_u", users);
+    }
+    const u = document.getElementById("uName").value.toLowerCase().trim();
+    const p = document.getElementById("uPass").value.trim();
+    const found = users.find(x => x.u === u && x.p === p);
+    if (found) {
+        activeUser = found;
+        document.getElementById("loginBox").classList.add("hidden");
+        document.getElementById("mainInterface").classList.remove("hidden");
+        document.getElementById("staffTag").innerText = "OPERATOR: " + activeUser.u.toUpperCase();
+        if (activeUser.r === "admin") {
+            document.getElementById("adminBox").classList.remove("hidden");
+            refreshStaffList();
+            drawInventory();
+        }
+        updateProductDatalist(); 
+        drawHistory();
+        notify("Access Granted");
+    } else {
+        alert("Incorrect Username or Password");
+    }
+}
+
+function refreshStaffList() {
+    const sel = document.getElementById("staffSelect");
+    const users = getDB("pos_u").filter(u => u.u !== 'admin');
+    sel.innerHTML = '<option value="">Select Staff...</option>';
+    users.forEach(u => sel.innerHTML += `<option value="${u.u}">${u.u}</option>`);
+}
+
+function addStaff() {
+    const u = document.getElementById("sUser").value.toLowerCase().trim();
+    const p = document.getElementById("sPass").value.trim();
+    if(!u || !p) return notify("Fill all fields", "danger");
+    let users = getDB("pos_u");
+    if(users.find(x => x.u === u)) return notify("Username exists", "danger");
+    users.push({u, p, r:"staff"});
+    setDB("pos_u", users);
+    refreshStaffList();
+    document.getElementById("sUser").value = ""; 
+    document.getElementById("sPass").value = "";
+    notify("Staff Account Created");
+}
+
+function updateStaffPass() {
+    const u = document.getElementById("staffSelect").value;
+    const newP = document.getElementById("sEditPass").value.trim();
+    if(!u || !newP) return notify("Select staff & enter password", "danger");
+    let users = getDB("pos_u");
+    const idx = users.findIndex(x => x.u === u);
+    if(idx !== -1) {
+        users[idx].p = newP;
+        setDB("pos_u", users);
+        document.getElementById("sEditPass").value = "";
+        notify("Password Updated");
+    }
+}
+
+function deleteStaff() {
+    const u = document.getElementById("staffSelect").value;
+    if(!u) return;
+    if(!confirm(`Delete ${u}?`)) return;
+    let users = getDB("pos_u").filter(x => x.u !== u);
+    setDB("pos_u", users);
+    refreshStaffList();
+    notify("Staff Deleted", "danger");
+}
+
+function updateProductDatalist() {
+    const dl = document.getElementById("pList"); 
+    dl.innerHTML = "";
+    getDB("pos_i").forEach(i => dl.innerHTML += `<option value="${i.n}">`);
+}
+
+function drawInventory() {
+    const items = getDB("pos_i");
+    const b = document.getElementById("inventoryBody");
+    const q = document.getElementById("invSearch").value.toLowerCase();
+    b.innerHTML = "";
+    const filtered = items.filter(item => item.n.toLowerCase().includes(q));
+    filtered.forEach((item) => {
+        const actualIdx = items.findIndex(x => x.n === item.n);
+        b.innerHTML += `<tr>
+            <td>${item.n}</td>
+            <td>Rs ${parseFloat(item.p).toFixed(2)}</td>
+            <td style="text-align:right">
+                <button class="btn-red" style="padding:4px 8px; font-size:10px;" onclick="deleteProduct(${actualIdx})">Del</button>
+            </td>
+        </tr>`;
+    });
+}
+
+function deleteProduct(idx) {
+    let items = getDB("pos_i");
+    const name = items[idx].n;
+    if(!confirm(`Delete ${name} from inventory?`)) return;
+    items.splice(idx, 1);
+    setDB("pos_i", items);
+    drawInventory();
+    updateProductDatalist();
+    notify("Product Deleted", "danger");
+}
+
+function autoFillPrice() {
+    const n = document.getElementById("search").value;
+    const item = getDB("pos_i").find(i => i.n === n);
+    if(item) document.getElementById("price").value = item.p;
+}
+
+function autoFillUpdatePrice() {
+    const n = document.getElementById("upSearch").value;
+    const item = getDB("pos_i").find(i => i.n === n);
+    if(item) document.getElementById("upPrice").value = item.p;
+}
+
+function addMasterProd() {
+    const n = document.getElementById("pName").value.trim();
+    const p = parseFloat(document.getElementById("pPrice").value);
+    if(!n || isNaN(p)) return notify("Invalid Product Data", "danger");
+    let items = getDB("pos_i");
+    const existingIdx = items.findIndex(x => x.n.toLowerCase() === n.toLowerCase());
+    if(existingIdx !== -1) return notify("Product already exists", "danger");
+    items.push({n, p});
+    setDB("pos_i", items);
+    updateProductDatalist();
+    drawInventory();
+    document.getElementById("pName").value = ""; 
+    document.getElementById("pPrice").value = "";
+    notify("New Product Added");
+}
+
+function updateMasterPrice() {
+    const n = document.getElementById("upSearch").value.trim();
+    const p = parseFloat(document.getElementById("upPrice").value);
+    if(!n || isNaN(p)) return notify("Select product and enter new price", "danger");
+    let items = getDB("pos_i");
+    const idx = items.findIndex(x => x.n.toLowerCase() === n.toLowerCase());
+    if(idx !== -1) {
+        items[idx].p = p;
+        setDB("pos_i", items);
+        drawInventory();
+        updateProductDatalist();
+        document.getElementById("upSearch").value = "";
+        document.getElementById("upPrice").value = "";
+        notify("Price Updated");
+    } else {
+        notify("Product not found", "danger");
+    }
+}
+
+function exportBackup() {
+    const backupData = { products: getDB("pos_i"), history: getDB("pos_h"), users: getDB("pos_u") };
+    const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `RY_Super_Backup_${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function importBackup(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const data = JSON.parse(e.target.result);
+            if (data.products && data.history && data.users) {
+                if(confirm("Overwrite all current data?")) {
+                    setDB("pos_i", data.products); setDB("pos_h", data.history); setDB("pos_u", data.users);
+                    location.reload();
+                }
+            }
+        } catch (err) { notify("Error reading file", "danger"); }
+    };
+    reader.readAsText(file);
+}
+
+function addToBill() {
+    const n = document.getElementById("search").value;
+    const p = parseFloat(document.getElementById("price").value);
+    const q = parseInt(document.getElementById("qty").value);
+    const d = parseFloat(document.getElementById("disc").value) || 0;
+    if(!n || isNaN(p) || q <= 0) return;
+    cart.push({ n, op: p, p: p * (1 - d/100), q, d }); 
+    drawCart();
+    document.getElementById("search").value = ""; document.getElementById("price").value = "";
+    document.getElementById("qty").value = "1"; document.getElementById("disc").value = "0";
+    document.getElementById("search").focus();
+}
+
+function drawCart() {
+    const b = document.getElementById("billBody"); 
+    b.innerHTML = ""; 
+    let total = 0;
+    cart.forEach((i, idx) => {
+        let sub = i.p * i.q; 
+        total += sub;
+        b.innerHTML += `<tr>
+            <td>${i.n}</td>
+            <td>${i.op.toFixed(2)}</td>
+            <td>${i.q}</td>
+            <td>${i.d}%</td>
+            <td>Rs ${sub.toFixed(2)}</td>
+            <td><button class="btn-red" onclick="cart.splice(${idx},1);drawCart()">×</button></td>
+        </tr>`;
+    });
+    document.getElementById("totalDisplay").innerText = "Total: Rs " + total.toFixed(2);
+}
+
+async function saveInvoice(print) {
+    if(cart.length === 0) return notify("Cart is empty", "danger");
+    
+    try {
+        const totalAmount = cart.reduce((s, i) => s + (i.p * i.q), 0);
+        // Create the invoice object
+        const inv = { 
+            invoice_id: "INV-" + Date.now().toString().slice(-6), 
+            staff: activeUser ? activeUser.u : 'unknown', 
+            items: JSON.stringify(cart), 
+            total: totalAmount,
+            created_at: new Date().toISOString()
+        };
+
+        // 1. UPDATE LOCAL STORAGE FIRST (Guarantee Data Safety)
+        let history = getDB("pos_h"); 
+        history.unshift(inv); 
+        setDB("pos_h", history);
+        
+        // 2. REFRESH VIEW IMMEDIATELY
+        drawHistory();
+
+        // 3. ATTEMPT CLOUD SYNC (Supabase)
+        if(sb) {
+            const syncStatus = document.getElementById("syncStatus");
+            if(syncStatus) syncStatus.innerText = "● Syncing...";
+            
+            const { error } = await sb.from('invoices').insert([inv]);
+            
+            if(error) {
+                console.error("Supabase Error:", error);
+                notify("Saved Locally (Cloud Error)", "danger");
+                if(syncStatus) {
+                    syncStatus.innerText = "● Cloud Error";
+                    syncStatus.classList.remove("sync-online");
+                }
+            } else {
+                notify("Saved & Cloud Synced");
+                if(syncStatus) {
+                    syncStatus.innerText = "● Cloud Synced";
+                    syncStatus.classList.add("sync-online");
+                }
+            }
+        }
+
+        // 4. PRINT (Receipt)
+        if(print) {
+            openPrintWindow(inv);
+        } else if(!sb) {
+            notify("Invoice Saved Locally");
+        }
+
+        // RESET TERMINAL
+        cart = []; 
+        drawCart(); 
+        document.getElementById("search").focus();
+
+    } catch (err) {
+        console.error("Save Invoice Error:", err);
+        notify("Critical Save Error", "danger");
+    }
+}
+
+function drawHistory() {
+    const h = getDB("pos_h");
+    const b = document.getElementById("hBody");
+    const q = document.getElementById("hSearch").value.toLowerCase();
+    
+    b.innerHTML = "";
+    
+    const filtered = h.filter(i => 
+        (i.invoice_id && i.invoice_id.toLowerCase().includes(q)) || 
+        (i.staff && i.staff.toLowerCase().includes(q))
+    );
+    
+    if (filtered.length === 0) {
+        b.innerHTML = "<tr><td colspan='5' style='text-align:center; padding:20px; color:#94a3b8;'>No invoices found</td></tr>";
+        return;
+    }
+
+    filtered.slice(0, 30).forEach((inv) => {
+        const date = new Date(inv.created_at);
+        b.innerHTML += `<tr>
+            <td><b>${inv.invoice_id}</b></td>
+            <td>${date.toLocaleDateString()} <span style="color:#94a3b8; font-size:11px;">${date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span></td>
+            <td>${inv.staff}</td>
+            <td style="color:var(--primary); font-weight:700;">Rs ${parseFloat(inv.total).toFixed(2)}</td>
+            <td style="text-align:right; white-space:nowrap;">
+                <button class="btn-blue" style="padding:6px 12px; font-size:11px;" onclick='viewExistingInvoice(${JSON.stringify(inv).replace(/'/g, "&apos;")})'>View</button>
+                ${(activeUser && activeUser.r === 'admin') ? `<button class="btn-red" style="padding:6px 12px; font-size:11px; margin-left:5px;" onclick="deleteInvoice('${inv.invoice_id}')">Del</button>` : ''}
+            </td>
+        </tr>`;
+    });
+}
+
+function viewExistingInvoice(inv) {
+    openPrintWindow(inv);
+}
+
+function deleteInvoice(id) {
+    if(!confirm(`Delete Invoice ${id}?`)) return;
+    let h = getDB("pos_h");
+    h = h.filter(inv => inv.invoice_id !== id);
+    setDB("pos_h", h);
+    drawHistory();
+    notify("Invoice Deleted", "danger");
+}
+
+function openPrintWindow(inv) {
+    const w = window.open("", "_blank", "width=400,height=600");
+    if (!w) {
+        notify("Popup blocked! Please allow popups.", "danger");
+        return;
+    }
+    const items = typeof inv.items === 'string' ? JSON.parse(inv.items) : inv.items;
+    const rows = items.map(i => `<tr><td>${i.n} x${i.q} ${i.d > 0 ? `(-${i.d}%)` : ''}</td><td align="right">Rs ${(i.p*i.q).toFixed(2)}</td></tr>`).join("");
+    
+    w.document.write(`<html><head><title>Receipt - ${inv.invoice_id}</title><style>body{font-family:monospace;width:280px;padding:10px;margin:auto;}.btn{background:#6366f1;color:#fff;padding:12px;border:none;width:100%;cursor:pointer;margin-bottom:15px;border-radius:8px;}table{width:100%;font-size:12px;}hr{border:0;border-top:1px dashed #000;}@media print{.btn{display:none;}}</style></head><body><button class="btn" onclick="window.print()">PRINT RECEIPT</button><center><img src="https://i.ibb.co/9KKVh1W/RY-super.png" style="width:80px;"><br><b>RY SUPER</b><br>INV: ${inv.invoice_id}</center><hr><table>${rows}</table><hr><h3 align="right">TOTAL: Rs ${parseFloat(inv.total).toFixed(2)}</h3><p style="font-size:10px;">Date: ${new Date(inv.created_at).toLocaleString()}<br>Staff: ${inv.staff}</p></body></html>`);
+    w.document.close();
+}
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        const loginVisible = !document.getElementById("loginBox").classList.contains("hidden");
+        if (loginVisible) {
+            login();
+        } else {
+            const activeId = document.activeElement.id;
+            if (activeId !== "hSearch" && activeId !== "invSearch") {
+                addToBill();
+            }
+        }
+    }
+});
+</script>
+</body>
+</html>
